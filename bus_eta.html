@@ -131,25 +131,15 @@
     const STOP_40 = 'C645EAB71B49A03C';  // LT972 麗港城總站 (往荃灣)
     const STOP_219X = '272E83ECF9FF074D'; // LT970 麗港城總站 (往尖沙咀)
 
-    async function fetchETA(stopId, route, dest) {
+    async function fetchKmbEta(stopId, route, opts) {
       try {
-        const res = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/stop-eta/${stopId}`);
+        const res = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/eta/${stopId}/${route}/1`, opts);
+        if (!res.ok) throw new Error(res.status);
         const data = await res.json();
-        const items = data.data.filter(x => x.route === route && x.dir === 'I').slice(0, 5);
-        return items;
+        return data.data || [];
       } catch (e) {
-        return [];
-      }
-    }
-
-    async function fetchETA219X(stopId, route, dest) {
-      try {
-        const res = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/stop-eta/${stopId}`);
-        const data = await res.json();
-        const items = data.data.filter(x => x.route === route && x.dir === 'O').slice(0, 5);
-        return items;
-      } catch (e) {
-        return [];
+        console.error('Error:', e);
+        return null;
       }
     }
 
@@ -171,49 +161,78 @@
       return 'later';
     }
 
-    async function loadData() {
+    function renderBusItems(el, items) {
+      // DOM API + textContent：API 文字數據不經 HTML 解析（防 mXSS）
+      el.replaceChildren();
+      items.forEach(x => {
+        const dt = new Date(x.eta);
+        const row = document.createElement('div');
+        row.className = 'bus-item';
+        const left = document.createElement('div');
+        const etaEl = document.createElement('div');
+        etaEl.className = 'bus-eta ' + getMinClass(x.eta);
+        etaEl.textContent = dt.toLocaleTimeString('zh-HK', {hour: '2-digit', minute: '2-digit', hour12: false});
+        const minEl = document.createElement('div');
+        minEl.className = 'bus-min';
+        minEl.textContent = getMinDiff(x.eta);
+        left.appendChild(etaEl);
+        left.appendChild(minEl);
+        const destEl = document.createElement('div');
+        destEl.className = 'bus-dest';
+        destEl.textContent = x.dest_tc || '未知';
+        row.appendChild(left);
+        row.appendChild(destEl);
+        el.appendChild(row);
+      });
+    }
+
+    async function loadData(refresh) {
+      // 背景 refresh 用低優先級；首載與手動按鈕用預設優先級
+      const opts = refresh ? { priority: 'low' } : undefined;
       // Route 40
-      const eta40 = await fetchETA(STOP_40, '40', '荃灣(麗城花園)');
+      const raw40 = await fetchKmbEta(STOP_40, '40', opts);
+      const eta40 = raw40 ? raw40.filter(x => x.dir === 'I').slice(0, 5) : [];
       const el40 = document.getElementById('eta40');
-      if (eta40.length === 0) {
+      if (!raw40) {
+        el40.innerHTML = '<div class="error">載入失敗，請稍後再試</div>';
+      } else if (eta40.length === 0) {
         el40.innerHTML = '<div class="error">暫無班次資料</div>';
       } else {
-        el40.innerHTML = eta40.map(x => {
-          const dt = new Date(x.eta);
-          return `<div class="bus-item">
-            <div>
-              <div class="bus-eta ${getMinClass(x.eta)}">${dt.toLocaleTimeString('zh-HK', {hour: '2-digit', minute: '2-digit', hour12: false})}</div>
-              <div class="bus-min">${getMinDiff(x.eta)}</div>
-            </div>
-            <div class="bus-dest">${x.dest_tc}</div>
-          </div>`;
-        }).join('');
+        renderBusItems(el40, eta40);
       }
 
       // Route 219X
-      const eta219x = await fetchETA219X(STOP_219X, '219X', '尖沙咀(循環線)');
+      const raw219x = await fetchKmbEta(STOP_219X, '219X', opts);
+      const eta219x = raw219x ? raw219x.filter(x => x.dir === 'O').slice(0, 5) : [];
       const el219x = document.getElementById('eta219x');
-      if (eta219x.length === 0) {
+      if (!raw219x) {
+        el219x.innerHTML = '<div class="error">載入失敗，請稍後再試</div>';
+      } else if (eta219x.length === 0) {
         el219x.innerHTML = '<div class="error">暫無班次資料</div>';
       } else {
-        el219x.innerHTML = eta219x.map(x => {
-          const dt = new Date(x.eta);
-          return `<div class="bus-item">
-            <div>
-              <div class="bus-eta ${getMinClass(x.eta)}">${dt.toLocaleTimeString('zh-HK', {hour: '2-digit', minute: '2-digit', hour12: false})}</div>
-              <div class="bus-min">${getMinDiff(x.eta)}</div>
-            </div>
-            <div class="bus-dest">${x.dest_tc}</div>
-          </div>`;
-        }).join('');
+        renderBusItems(el219x, eta219x);
       }
 
       document.getElementById('lastUpdated').textContent = `最後更新：${new Date().toLocaleString('zh-HK')}`;
     }
 
     loadData();
-    // Auto refresh every 60 seconds
-    setInterval(loadData, 60000);
+    // Auto refresh every 60 seconds；tab/app 隱藏時暫停輪詢（節電），回到可見時立即 refresh
+    let pollTimer = null;
+    function startPolling() {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(() => loadData(true), 60000);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        loadData();
+        startPolling();
+      } else {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    });
+    startPolling();
   </script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#1a1a2e">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -87,10 +87,10 @@
     const ROUTE_ID_23C = 2008391;
     const ROUTE_SEQ_23C = 1;
     
-    async function fetchETA(routeId, routeSeq, stopSeq) {
+    async function fetchETA(routeId, routeSeq, stopSeq, opts) {
       try {
         const url = `https://data.etagmb.gov.hk/eta/route-stop/${routeId}/${routeSeq}/${stopSeq}`;
-        const response = await fetch(url);
+        const response = await fetch(url, opts);
         const data = await response.json();
         if (data.data) return data.data;
       } catch (e) {
@@ -103,31 +103,40 @@
       const station = document.createElement('div');
       station.className = 'station';
       
+      const name = document.createElement('div');
+      name.className = 'station-name';
+      name.textContent = stopName;
+      station.appendChild(name);
+      
+      const list = document.createElement('div');
+      list.className = 'eta-list';
       if (!stopData || !stopData.eta || stopData.eta.length === 0) {
-        station.innerHTML = `
-          <div class="station-name">${stopName}</div>
-          <div class="eta-list"><span class="eta">無資料</span></div>
-        `;
-        container.appendChild(station);
-        return;
+        const chip = document.createElement('span');
+        chip.className = 'eta';
+        chip.textContent = '無資料';
+        list.appendChild(chip);
+      } else {
+        // DOM API + textContent：API 文字數據不經 HTML 解析（防 mXSS）
+        stopData.eta.forEach(eta => {
+          const isNotDeparted = eta.remarks_tc === '未開出';
+          const isDelayed = eta.remarks_tc === '行車受阻';
+          const isSoon = !isNotDeparted && !isDelayed && eta.diff <= 5;
+          const chip = document.createElement('span');
+          chip.className = 'eta ' + (isSoon ? 'soon' : isDelayed ? 'delayed' : '');
+          chip.textContent = isNotDeparted ? '未開出'
+            : isDelayed ? `延誤 ${eta.diff} 分鐘`
+            : isSoon ? '即時到站'
+            : `約 ${eta.diff} 分鐘`;
+          list.appendChild(chip);
+        });
       }
-      
-      const etaHtml = stopData.eta.map(eta => {
-        const isSoon = eta.diff <= 5;
-        const isDelayed = eta.remarks_tc === '行車受阻';
-        return `<span class="eta ${isSoon ? 'soon' : isDelayed ? 'delayed' : ''}">
-          ${isSoon ? '即時到站' : isDelayed ? `延誤 ${eta.diff} 分鐘` : `約 ${eta.diff} 分鐘`}
-        </span>`;
-      }).join('');
-      
-      station.innerHTML = `
-        <div class="station-name">${stopName}</div>
-        <div class="eta-list">${etaHtml}</div>
-      `;
+      station.appendChild(list);
       container.appendChild(station);
     }
     
-    async function loadETA() {
+    async function loadETA(refresh) {
+      // 背景 refresh 用低優先級；首載與手動按鈕用預設優先級
+      const opts = refresh ? { priority: 'low' } : undefined;
       const container23m = document.getElementById('stations-23m');
       const container23c = document.getElementById('stations-23c');
       const updateEl = document.getElementById('lastUpdate');
@@ -142,11 +151,11 @@
         
         await Promise.all([
           ...STOPS_23M.map(async (stop) => {
-            const data = await fetchETA(ROUTE_ID_23M, ROUTE_SEQ_23M, stop.seq);
+            const data = await fetchETA(ROUTE_ID_23M, ROUTE_SEQ_23M, stop.seq, opts);
             if (data) results23m[stop.seq] = data;
           }),
           ...STOPS_23C.map(async (stop) => {
-            const data = await fetchETA(ROUTE_ID_23C, ROUTE_SEQ_23C, stop.seq);
+            const data = await fetchETA(ROUTE_ID_23C, ROUTE_SEQ_23C, stop.seq, opts);
             if (data) results23c[stop.seq] = data;
           })
         ]);
@@ -184,7 +193,22 @@
     }
 
     loadETA();
-    setInterval(loadETA, 30000);
+    // Auto refresh every 30 seconds；tab/app 隱藏時暫停輪詢（節電），回到可見時立即 refresh
+    let pollTimer = null;
+    function startPolling() {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(() => loadETA(true), 30000);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        loadETA();
+        startPolling();
+      } else {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    });
+    startPolling();
     
     // Register service worker for PWA
     if ('serviceWorker' in navigator) {
