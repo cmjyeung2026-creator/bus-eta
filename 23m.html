@@ -136,10 +136,12 @@
         stopData.eta.forEach(eta => {
           const isNotDeparted = eta.remarks_tc === '未開出';
           const isDelayed = eta.remarks_tc === '行車受阻';
-          const isSoon = !isNotDeparted && !isDelayed && eta.diff <= 5;
+          const isArrived = !isNotDeparted && eta.diff <= 0;
+          const isSoon = !isNotDeparted && !isDelayed && !isArrived && eta.diff <= 5;
           const chip = document.createElement('span');
-          chip.className = 'eta ' + (isSoon ? 'soon' : isDelayed ? 'delayed' : '');
+          chip.className = 'eta ' + ((isArrived || isSoon) ? 'soon' : isDelayed ? 'delayed' : '');
           chip.textContent = isNotDeparted ? '未開出'
+            : isArrived ? '已到站'
             : isDelayed ? `延誤 ${eta.diff} 分鐘`
             : isSoon ? '即時到站'
             : `約 ${eta.diff} 分鐘`;
