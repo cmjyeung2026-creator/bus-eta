@@ -40,7 +40,7 @@
 <body>
   <div class="container">
     <h1>小巴 23M、23C & 69A</h1>
-    <p class="subtitle">麗港城 ↔ 裕民坊 / 藍田 ↔ 油塘 / 69A 往太子站</p>
+    <p class="subtitle">麗港城 ↔ 裕民坊 / 藍田 ↔ 油塘 / 69A 麗港城 ↔ 太子站</p>
     
     <div class="route-section">
       <div class="route-header">
@@ -65,9 +65,19 @@
     <div class="route-section">
       <div class="route-header">
         <span class="route-number">69A</span>
-        <span class="route-direction">往太子站</span>
+        <span class="route-direction">麗港城小巴總站 → 太子站</span>
       </div>
       <div class="stations" id="stations-69a">
+        <div class="loading">載入中...</div>
+      </div>
+    </div>
+    
+    <div class="route-section">
+      <div class="route-header">
+        <span class="route-number">69A</span>
+        <span class="route-direction">太子站 → 麗港城小巴總站</span>
+      </div>
+      <div class="stations" id="stations-69ar">
         <div class="loading">載入中...</div>
       </div>
     </div>
@@ -102,6 +112,11 @@
     ];
     const ROUTE_ID_69A = 2007068; // KLN 69A 麗港城 ↔ 太子站
     const ROUTE_SEQ_69A = 1;      // seq 1 = 麗港城開出 往太子站
+    
+    const STOPS_69A_R = [
+      { seq: 15, name: "麗港城小巴總站" }
+    ];
+    const ROUTE_SEQ_69A_R = 2;    // seq 2 = 旺角（太子站方向）開出 往麗港城，seq 15 = 麗港城小巴總站（到站）
     
     async function fetchETA(routeId, routeSeq, stopSeq, opts) {
       try {
@@ -158,17 +173,20 @@
       const container23m = document.getElementById('stations-23m');
       const container23c = document.getElementById('stations-23c');
       const container69a = document.getElementById('stations-69a');
+      const container69ar = document.getElementById('stations-69ar');
       const updateEl = document.getElementById('lastUpdate');
       
       try {
         container23m.innerHTML = '<div class="loading">載入中...</div>';
         container23c.innerHTML = '<div class="loading">載入中...</div>';
         container69a.innerHTML = '<div class="loading">載入中...</div>';
+        container69ar.innerHTML = '<div class="loading">載入中...</div>';
         const timestamp = new Date();
         
         const results23m = {};
         const results23c = {};
         const results69a = {};
+        const results69ar = {};
         
         await Promise.all([
           ...STOPS_23M.map(async (stop) => {
@@ -182,12 +200,17 @@
           ...STOPS_69A.map(async (stop) => {
             const data = await fetchETA(ROUTE_ID_69A, ROUTE_SEQ_69A, stop.seq, opts);
             if (data) results69a[stop.seq] = data;
+          }),
+          ...STOPS_69A_R.map(async (stop) => {
+            const data = await fetchETA(ROUTE_ID_69A, ROUTE_SEQ_69A_R, stop.seq, opts);
+            if (data) results69ar[stop.seq] = data;
           })
         ]);
         
         container23m.innerHTML = '';
         container23c.innerHTML = '';
         container69a.innerHTML = '';
+        container69ar.innerHTML = '';
         
         if (Object.keys(results23m).length === 0) {
           container23m.innerHTML = '<div class="error">載入失敗</div>';
@@ -219,6 +242,16 @@
           });
         }
         
+        if (Object.keys(results69ar).length === 0) {
+          container69ar.innerHTML = '<div class="error">載入失敗</div>';
+        } else {
+          STOPS_69A_R.forEach(stop => {
+            if (results69ar[stop.seq]) {
+              renderStation(container69ar, stop.name, results69ar[stop.seq]);
+            }
+          });
+        }
+        
         updateEl.textContent = `最後更新：${timestamp.toLocaleTimeString('zh-HK')}`;
         
       } catch (e) {
@@ -226,6 +259,7 @@
         container23m.innerHTML = '<div class="error">載入失敗，請稍後再試</div>';
         container23c.innerHTML = '<div class="error">載入失敗，請稍後再試</div>';
         container69a.innerHTML = '<div class="error">載入失敗，請稍後再試</div>';
+        container69ar.innerHTML = '<div class="error">載入失敗，請稍後再試</div>';
       }
     }
 
