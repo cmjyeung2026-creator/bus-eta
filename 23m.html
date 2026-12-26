@@ -155,7 +155,7 @@
           const isSoon = !isNotDeparted && !isDelayed && !isArrived && eta.diff <= 5;
           const chip = document.createElement('span');
           chip.className = 'eta ' + ((isArrived || isSoon) ? 'soon' : isDelayed ? 'delayed' : '');
-          chip.textContent = isNotDeparted ? '未開出'
+          chip.textContent = isNotDeparted ? (eta.diff <= 0 ? '已到站' : `未開出（約 ${eta.diff} 分鐘）`)
             : isArrived ? '已到站'
             : isDelayed ? `延誤 ${eta.diff} 分鐘`
             : isSoon ? '即時到站'
